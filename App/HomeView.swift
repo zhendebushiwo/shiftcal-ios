@@ -77,7 +77,7 @@ struct HomeView: View {
                         Text(c.name)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color(hex: c.colorHex))
-                        if let leader = c.leaderName, !leader.isEmpty {
+                        if schedule.showsLeader, let leader = c.leaderName, !leader.isEmpty {
                             Text("班长 " + leader)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
@@ -242,7 +242,7 @@ struct HomeView: View {
                             .foregroundStyle(color)
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(color.opacity(0.13), in: Capsule())
-                        if let leader = c.leaderName, !leader.isEmpty {
+                        if schedule.showsLeader, let leader = c.leaderName, !leader.isEmpty {
                             Text("班长 " + leader)
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)

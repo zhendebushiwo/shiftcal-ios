@@ -90,7 +90,7 @@ struct WidgetView: View {
                 Circle().fill(Color(hex: entry.crew?.colorHex ?? "999999")).frame(width: 7, height: 7)
                 Text(entry.crew?.name ?? "未设置")
                     .font(.system(size: 12, weight: .semibold))
-                if let l = entry.crew?.leaderName, !l.isEmpty {
+                if entry.schedule.showsLeader, let l = entry.crew?.leaderName, !l.isEmpty {
                     Text("班长 " + l).font(.system(size: 10)).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -147,26 +147,49 @@ struct WidgetView: View {
             }
 
             VStack(spacing: 5) {
-                ForEach(Array(selectedCrews.prefix(4).enumerated()), id: \.element.id) { _, c in
+                ForEach(Array(selectedCrews.prefix(entry.schedule.showCountdown ? 3 : 4).enumerated()), id: \.element.id) { _, c in
                     crewRow(c, compact: false)
                 }
             }
 
             Spacer(minLength: 0)
 
-            let ho = entry.crew.map { Engine.handoverDetail(date: today, crew: $0, in: entry.schedule) }
-            if let p = ho?.prev, let n = ho?.next {
-                HStack(spacing: 4) {
-                    Text("我的交接").font(.system(size: 10)).foregroundStyle(.secondary)
-                    Text("接 \(p.crew.name)").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color(hex: p.crew.colorHex))
-                    Text("· 交给 \(n.crew.name)").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color(hex: n.crew.colorHex))
-                    Spacer()
+            if entry.schedule.showCountdown, let c = entry.crew {
+                Divider().opacity(0.35)
+                HStack(alignment: .bottom, spacing: 0) {
+                    countdownSide(label: entry.schedule.countdownLeftLabelText,
+                                  result: Engine.daysToNextWork(crew: c, now: Date(), in: entry.schedule, limit: entry.schedule.countdownLimit),
+                                  alignTrailing: false)
+                    Spacer(minLength: 4)
+                    Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 22)
+                    Spacer(minLength: 4)
+                    countdownSide(label: entry.schedule.countdownRightLabelText,
+                                  result: Engine.daysToNextRest(crew: c, now: Date(), in: entry.schedule, limit: entry.schedule.countdownLimit),
+                                  alignTrailing: true)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func countdownSide(label: String,
+                               result: (days: Int, date: Date, type: ShiftType)?,
+                               alignTrailing: Bool) -> some View {
+        VStack(alignment: alignTrailing ? .trailing : .leading, spacing: 1) {
+            Text(label)
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            if let r = result {
+                Text(r.days == 0 ? "今天" : "\(r.days) 天")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color(hex: "3D6BFF"))
+            } else {
+                Text("—")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func crewRow(_ c: Crew, compact: Bool) -> some View {
@@ -192,7 +215,7 @@ struct WidgetView: View {
 
             Spacer(minLength: 0)
 
-            if !compact, let l = c.leaderName, !l.isEmpty {
+            if !compact, entry.schedule.showsLeader, let l = c.leaderName, !l.isEmpty {
                 Text(l)
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)

@@ -121,6 +121,28 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("显示班组长姓名", isOn: Binding(
+                        get: { store.schedule.showLeaderNames ?? true },
+                        set: { store.schedule.showLeaderNames = $0 }
+                    ))
+                    Toggle("显示倒计时", isOn: Binding(
+                        get: { store.schedule.countdownEnabled ?? true },
+                        set: { store.schedule.countdownEnabled = $0 }
+                    ))
+                    if store.schedule.countdownEnabled ?? true {
+                        Stepper("倒计时最多 \(store.schedule.countdownLimit) 天", value: Binding(
+                            get: { store.schedule.countdownLimit },
+                            set: { store.schedule.countdownMaxDays = $0 }
+                        ), in: 3...60)
+                        TextField("左侧标题", text: Binding(
+                            get: { store.schedule.countdownLeftLabelText },
+                            set: { store.schedule.countdownLeftLabel = $0 }
+                        ))
+                        TextField("右侧标题", text: Binding(
+                            get: { store.schedule.countdownRightLabelText },
+                            set: { store.schedule.countdownRightLabel = $0 }
+                        ))
+                    }
                     ForEach(schedule.crews) { c in
                         Toggle(isOn: Binding(
                             get: {
@@ -146,9 +168,9 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("小组件显示哪些班组")
+                    Text("小组件")
                 } footer: {
-                    Text("默认只显示“我的班组”。小号组件最多显示 3 个班组，中号最多 4 个。")
+                    Text("小号最多 3 个班组，中号最多 4 个。倒计时在组件左右两侧，标题可改成自己的说法（如“距开班”“距休班”）。")
                 }
 
                 Section {

@@ -82,6 +82,11 @@ struct Schedule: Codable {
     var baseSlots: [UUID] = []
     var timeOverrides: [String: [Int]] = [:]   // 单日单班组的上下班时间 [start, end]
     var widgetCrewIDs: [UUID]? = nil           // 小组件要显示的班组；空 = 只显示我的班组
+    var showLeaderNames: Bool? = nil           // 是否显示班组长姓名
+    var countdownEnabled: Bool? = nil          // 小组件是否显示倒计时
+    var countdownMaxDays: Int? = nil           // 倒计时最多显示多少天
+    var countdownLeftLabel: String? = nil      // 左侧倒计时标题，默认“距上班”
+    var countdownRightLabel: String? = nil     // 右侧倒计时标题，默认“距休息”
 
     // 预留，方便以后扩展
     var note: String = ""
@@ -221,6 +226,30 @@ enum Engine {
         return (prev, next)
     }
 
+    /// 距下次上班（天）
+    static func daysToNextWork(crew: Crew, now: Date, in s: Schedule, limit: Int) -> (days: Int, date: Date, type: ShiftType)? {
+        let today = cal.startOfDay(for: now)
+        for i in 0...max(1, limit) {
+            guard let d = cal.date(byAdding: .day, value: i, to: today),
+                  let t = shift(date: d, crew: crew, in: s), !t.isRest else { continue }
+            if let iv = interval(date: d, crew: crew, in: s), iv.end > now {
+                return (i, d, t)
+            }
+        }
+        return nil
+    }
+
+    /// 距下次休息（天）
+    static func daysToNextRest(crew: Crew, now: Date, in s: Schedule, limit: Int) -> (days: Int, date: Date, type: ShiftType)? {
+        let today = cal.startOfDay(for: now)
+        for i in 0...max(1, limit) {
+            guard let d = cal.date(byAdding: .day, value: i, to: today),
+                  let t = shift(date: d, crew: crew, in: s), t.isRest else { continue }
+            return (i, d, t)
+        }
+        return nil
+    }
+
     /// 最近 N 天（含今天）的我的班次
     static func upcoming(days: Int, myCrew: Crew, in s: Schedule) -> [(date: Date, type: ShiftType?)] {
         let today = cal.startOfDay(for: Date())
@@ -311,6 +340,20 @@ extension Schedule {
     var myCrew: Crew? {
         if let id = myCrewID, let c = crews.first(where: { $0.id == id }) { return c }
         return crews.first
+    }
+
+    var showsLeader: Bool { showLeaderNames ?? true }
+    var showCountdown: Bool { countdownEnabled ?? true }
+    var countdownLimit: Int { countdownMaxDays ?? 30 }
+
+    var countdownLeftLabelText: String {
+        if let v = countdownLeftLabel, !v.isEmpty { return v }
+        return "距上班"
+    }
+
+    var countdownRightLabelText: String {
+        if let v = countdownRightLabel, !v.isEmpty { return v }
+        return "距休息"
     }
 
     /// 小组件要显示的班组
