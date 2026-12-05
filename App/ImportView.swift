@@ -53,7 +53,7 @@ struct ImportView: View {
                 }
 
                 if let p = parsed {
-                    Section("预览") {
+                    Section {
                         HStack {
                             Text("班组")
                             Spacer()
@@ -84,6 +84,8 @@ struct ImportView: View {
                         DatePicker("第 1 天对应日期", selection: $anchor, displayedComponents: .date)
                         Button("套用这张表") { apply(p) }
                             .font(.system(size: 15, weight: .semibold))
+                    } header: {
+                        Text("预览")
                     } footer: {
                         Text("套用后会覆盖当前班组、周期与手动调整；班次时间可在“设置 → 班次”里再改。")
                     }
