@@ -65,7 +65,6 @@ struct HomeView: View {
     private var heroCard: some View {
         let type = crew.flatMap { Engine.shift(date: today, crew: $0, in: schedule) }
         let color = type.map { Color(hex: $0.colorHex) } ?? Color.secondary
-        let isWorking = !(type?.isRest ?? true)
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -227,7 +226,7 @@ struct HomeView: View {
     // MARK: 未来 7 天
 
     private var upcomingCard: some View {
-        let rows = crew.map { Engine.upcoming(days: 7, myCrew: $0, in: schedule) } ?? []
+        let rows: [(date: Date, type: ShiftType?)] = crew.map { Engine.upcoming(days: 7, myCrew: $0, in: schedule) } ?? []
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {

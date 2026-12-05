@@ -243,7 +243,7 @@ struct ShiftTypeEditorView: View {
         Binding(
             get: {
                 let m = draft[keyPath: keyPath]
-                var comps = DateComponents()
+                var comps = Engine.cal.dateComponents([.year, .month, .day], from: Date())
                 comps.hour = m / 60
                 comps.minute = m % 60
                 return Engine.cal.date(from: comps) ?? Date()
