@@ -18,6 +18,7 @@ struct DayDetailView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     myCard
+                    timeCard
                     allCrewCard
                     if hasOverride { resetCard }
                 }
@@ -143,6 +144,77 @@ struct DayDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard()
+    }
+
+    // MARK: 当天上下班时间
+
+    @ViewBuilder private var timeCard: some View {
+        if let c = crew,
+           let ty = Engine.shift(date: date, crew: c, in: schedule), !ty.isRest {
+            let tm = Engine.times(date: date, crew: c, in: schedule) ?? (ty.startMinutes, ty.endMinutes)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("当天上下班时间").font(.system(size: 15, weight: .semibold))
+                    Spacer()
+                    if hasTimeOverride {
+                        Button("恢复默认") {
+                            store.schedule.timeOverrides[Engine.key(date, c.id)] = nil
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                    }
+                }
+
+                HStack(spacing: 16) {
+                    timePicker("上班", minutes: tm.start) { m in setTime(true, m, crew: c, type: ty) }
+                    timePicker("下班", minutes: tm.end) { m in setTime(false, m, crew: c, type: ty) }
+                    Spacer()
+                    Text(Engine.hoursText(date: date, crew: c, in: schedule) ?? "")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+
+                Text("只改这一天，不影响其它日期")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard()
+        }
+    }
+
+    private func timePicker(_ title: String, minutes: Int, onChange: @escaping (Int) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
+            DatePicker("", selection: Binding(
+                get: { dateFromMinutes(minutes) },
+                set: { onChange(minutesFromDate($0)) }
+            ), displayedComponents: .hourAndMinute)
+            .labelsHidden()
+        }
+    }
+
+    private var hasTimeOverride: Bool {
+        guard let c = crew else { return false }
+        return schedule.timeOverrides[Engine.key(date, c.id)] != nil
+    }
+
+    private func dateFromMinutes(_ m: Int) -> Date {
+        var comps = Engine.cal.dateComponents([.year, .month, .day], from: date)
+        comps.hour = m / 60
+        comps.minute = m % 60
+        return Engine.cal.date(from: comps) ?? date
+    }
+
+    private func minutesFromDate(_ d: Date) -> Int {
+        let comps = Engine.cal.dateComponents([.hour, .minute], from: d)
+        return (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+    }
+
+    private func setTime(_ isStart: Bool, _ m: Int, crew: Crew, type: ShiftType) {
+        var pair = store.schedule.timeOverrides[Engine.key(date, crew.id)] ?? [type.startMinutes, type.endMinutes]
+        if pair.count < 2 { pair = [type.startMinutes, type.endMinutes] }
+        if isStart { pair[0] = m } else { pair[1] = m }
+        store.schedule.timeOverrides[Engine.key(date, crew.id)] = pair
     }
 
     private var resetCard: some View {

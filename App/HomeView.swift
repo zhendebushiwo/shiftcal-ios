@@ -87,7 +87,7 @@ struct HomeView: View {
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .foregroundStyle(color)
                 if let t = type, !t.isRest {
-                    Text(t.hoursText)
+                    Text(Engine.hoursText(date: today, crew: crew, in: schedule) ?? t.hoursText)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
@@ -95,7 +95,7 @@ struct HomeView: View {
             }
 
             if let t = type, !t.isRest {
-                Text(t.timeText)
+                Text(Engine.timeText(date: today, crew: crew, in: schedule) ?? t.timeText)
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary.opacity(0.75))
                 shiftProgress(type: t)
@@ -116,8 +116,9 @@ struct HomeView: View {
 
     private func shiftProgress(type: ShiftType) -> some View {
         TimelineView(.periodic(from: .now, by: 60)) { _ in
-            let start = Engine.cal.startOfDay(for: today).addingTimeInterval(TimeInterval(type.startMinutes * 60))
-            let end = start.addingTimeInterval(TimeInterval(type.durationMinutes * 60))
+            let tm = Engine.times(date: today, crew: crew, in: schedule) ?? (type.startMinutes, type.endMinutes)
+            let start = Engine.cal.startOfDay(for: today).addingTimeInterval(TimeInterval(tm.start * 60))
+            let end = start.addingTimeInterval(TimeInterval(Engine.spanMinutes(tm.start, tm.end) * 60))
             let now = Date()
             let total = max(1, end.timeIntervalSince(start))
             let done = min(1, max(0, now.timeIntervalSince(start) / total))

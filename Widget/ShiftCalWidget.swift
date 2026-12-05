@@ -77,7 +77,7 @@ struct WidgetView: View {
 
     private var inlineText: String {
         guard let t = myType, !t.isRest else { return "今天休息" }
-        return "\(t.short) \(t.timeText)"
+        return "\(t.short) \(Engine.timeText(date: today, crew: entry.crew, in: entry.schedule) ?? "")"
     }
 
     private var rectangular: some View {
@@ -91,8 +91,9 @@ struct WidgetView: View {
             Text(myType?.name ?? "休息")
                 .font(.system(size: 20, weight: .bold, design: .rounded))
                 .foregroundStyle(Color(hex: myType?.colorHex ?? "8E8E93"))
-            if let t = myType, !t.isRest {
-                Text(t.timeText).font(.system(size: 12, weight: .medium))
+            if myType?.isRest == false {
+                Text(Engine.timeText(date: today, crew: entry.crew, in: entry.schedule) ?? "")
+                    .font(.system(size: 12, weight: .medium))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,8 +110,9 @@ struct WidgetView: View {
             Text(myType?.name ?? "休息")
                 .font(.system(size: 26, weight: .bold, design: .rounded))
                 .foregroundStyle(Color(hex: myType?.colorHex ?? "8E8E93"))
-            if let t = myType, !t.isRest {
-                Text(t.timeText).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            if myType?.isRest == false {
+                Text(Engine.timeText(date: today, crew: entry.crew, in: entry.schedule) ?? "")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
             } else {
                 Text(FmtLike.monthDay(today)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
@@ -139,8 +141,9 @@ struct WidgetView: View {
                 Text(myType?.name ?? "休息")
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundStyle(Color(hex: myType?.colorHex ?? "8E8E93"))
-                if let t = myType, !t.isRest {
-                    Text(t.timeText).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                if myType?.isRest == false {
+                    Text(Engine.timeText(date: today, crew: entry.crew, in: entry.schedule) ?? "")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 }
                 Spacer()
             }

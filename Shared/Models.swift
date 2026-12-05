@@ -75,6 +75,7 @@ struct Schedule: Codable {
     var myCrewID: UUID?
     var useSimple: Bool = false       // true = 一个基准序列 + 各班组相位
     var baseSlots: [UUID] = []
+    var timeOverrides: [String: [Int]] = [:]   // 单日单班组的上下班时间 [start, end]
 
     // 预留，方便以后扩展
     var note: String = ""
@@ -128,12 +129,41 @@ enum Engine {
         type(shiftID(date: date, crew: crew, in: s), in: s)
     }
 
+    /// 生效的上下班时间（分钟），优先取当天单独设置
+    static func times(date: Date, crew: Crew?, in s: Schedule) -> (start: Int, end: Int)? {
+        guard let crew = crew, let t = shift(date: date, crew: crew, in: s), !t.isRest else { return nil }
+        if let ov = s.timeOverrides[key(date, crew.id)], ov.count == 2 {
+            return (ov[0], ov[1])
+        }
+        return (t.startMinutes, t.endMinutes)
+    }
+
+    static func spanMinutes(_ start: Int, _ end: Int) -> Int {
+        var d = end - start
+        if d <= 0 { d += 1440 }
+        return d
+    }
+
+    static func timeText(date: Date, crew: Crew?, in s: Schedule) -> String? {
+        guard let t = times(date: date, crew: crew, in: s) else { return nil }
+        let sh = String(format: "%02d:%02d", t.start / 60, t.start % 60)
+        let eh = String(format: "%02d:%02d", t.end / 60, t.end % 60)
+        return t.end <= t.start ? "\(sh) – 次日 \(eh)" : "\(sh) – \(eh)"
+    }
+
+    static func hoursText(date: Date, crew: Crew?, in s: Schedule) -> String? {
+        guard let t = times(date: date, crew: crew, in: s) else { return nil }
+        let h = Double(spanMinutes(t.start, t.end)) / 60.0
+        return h == Double(Int(h)) ? "\(Int(h)) 小时" : String(format: "%.1f 小时", h)
+    }
+
     /// 某天某班组的实际时间区间
     static func interval(date: Date, crew: Crew, in s: Schedule) -> (start: Date, end: Date, type: ShiftType)? {
-        guard let t = shift(date: date, crew: crew, in: s), !t.isRest else { return nil }
+        guard let t = shift(date: date, crew: crew, in: s), !t.isRest,
+              let tm = times(date: date, crew: crew, in: s) else { return nil }
         let base = cal.startOfDay(for: date)
-        let start = base.addingTimeInterval(TimeInterval(t.startMinutes * 60))
-        return (start, start.addingTimeInterval(TimeInterval(t.durationMinutes * 60)), t)
+        let start = base.addingTimeInterval(TimeInterval(tm.start * 60))
+        return (start, start.addingTimeInterval(TimeInterval(spanMinutes(tm.start, tm.end) * 60)), t)
     }
 
     /// 交接：上一班是谁（我接谁的班）、下一班是谁（谁接我的班）
@@ -275,6 +305,7 @@ extension Schedule {
         }
         slots = rows
         overrides = [:]
+        timeOverrides = [:]
     }
 
     /// 应用预设
