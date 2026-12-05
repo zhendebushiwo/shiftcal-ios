@@ -6,6 +6,7 @@ struct SettingsView: View {
     @State private var editingCrew: Crew?
     @State private var editingShift: ShiftType?
     @State private var showResetAlert = false
+    @State private var showImport = false
 
     private var schedule: Schedule { store.schedule }
 
@@ -104,6 +105,11 @@ struct SettingsView: View {
                     } label: {
                         Label("套用预设模板", systemImage: "wand.and.stars")
                     }
+                    Button {
+                        showImport = true
+                    } label: {
+                        Label("导入排班表（粘贴 / CSV）", systemImage: "square.and.arrow.down")
+                    }
                     DatePicker("周期起始日", selection: Binding(
                         get: { store.schedule.anchorDate },
                         set: { store.schedule.anchorDate = Engine.cal.startOfDay(for: $0) }
@@ -112,6 +118,37 @@ struct SettingsView: View {
                     Text("排班方式")
                 } footer: {
                     Text("周期第一天的班次由“编辑排班周期”决定；改起点不会改变已有手动调整。")
+                }
+
+                Section {
+                    ForEach(schedule.crews) { c in
+                        Toggle(isOn: Binding(
+                            get: {
+                                let ids = store.schedule.widgetCrewIDs
+                                    ?? (store.schedule.myCrewID.map { [$0] } ?? [])
+                                return ids.contains(c.id)
+                            },
+                            set: { on in
+                                var ids = store.schedule.widgetCrewIDs
+                                    ?? (store.schedule.myCrewID.map { [$0] } ?? [])
+                                if on {
+                                    if !ids.contains(c.id) { ids.append(c.id) }
+                                } else {
+                                    ids.removeAll { $0 == c.id }
+                                }
+                                store.schedule.widgetCrewIDs = ids
+                            }
+                        )) {
+                            HStack(spacing: 8) {
+                                Circle().fill(Color(hex: c.colorHex)).frame(width: 9, height: 9)
+                                Text(c.name)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("小组件显示哪些班组")
+                } footer: {
+                    Text("默认只显示“我的班组”。小号组件最多显示 3 个班组，中号最多 4 个。")
                 }
 
                 Section {
@@ -128,6 +165,9 @@ struct SettingsView: View {
             .background(ScreenBackground())
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showImport) {
+                ImportView().environmentObject(store)
+            }
             .sheet(isPresented: $showCycleEditor) {
                 CycleEditorView().environmentObject(store)
             }
@@ -202,7 +242,11 @@ struct ShiftTypeEditorView: View {
                             Text(draft.hoursText).foregroundStyle(.secondary)
                         }
                         if draft.overnight {
-                            Text("下班时间早于上班时间，按跨天计算。")
+                            Toggle("跨天班按“结束日”记", isOn: Binding(
+                                get: { draft.endAnchor ?? (draft.overnight && draft.durationMinutes <= 720) },
+                                set: { draft.endAnchor = $0 }
+                            ))
+                            Text("开启后，“4日夜班”表示 3日20:00 到 4日08:00（夜班常规记法）；关闭则从 4日20:00 开始。")
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                     }
@@ -296,6 +340,10 @@ struct CrewEditorView: View {
             Form {
                 Section("名称") {
                     TextField("班组名", text: $draft.name)
+                    TextField("班组长姓名（可不填）", text: Binding(
+                        get: { draft.leaderName ?? "" },
+                        set: { draft.leaderName = $0.isEmpty ? nil : $0 }
+                    ))
                 }
                 Section("颜色") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 8), spacing: 10) {

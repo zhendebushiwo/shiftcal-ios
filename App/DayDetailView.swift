@@ -110,6 +110,9 @@ struct DayDetailView: View {
                 HStack(spacing: 10) {
                     Circle().fill(Color(hex: c.colorHex)).frame(width: 9, height: 9)
                     Text(c.name).font(.system(size: 15, weight: c.id == crew?.id ? .semibold : .regular))
+                    if let l = c.leaderName, !l.isEmpty {
+                        Text("班长 " + l).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
                     if c.id == crew?.id {
                         Text("我").font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)

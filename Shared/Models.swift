@@ -11,10 +11,12 @@ struct ShiftType: Codable, Identifiable, Hashable {
     var endMinutes: Int     // 小于开始时间表示跨天
     var isRest: Bool
     var colorHex: String
+    /// 跨天班次是否“以结束日为该格日期”（夜班默认是：4日夜班 = 3日20:00 → 4日8:00）
+    var endAnchor: Bool?
 
     init(id: UUID = UUID(), name: String, short: String,
          startMinutes: Int, endMinutes: Int,
-         isRest: Bool = false, colorHex: String) {
+         isRest: Bool = false, colorHex: String, endAnchor: Bool? = nil) {
         self.id = id
         self.name = name
         self.short = short
@@ -22,6 +24,7 @@ struct ShiftType: Codable, Identifiable, Hashable {
         self.endMinutes = endMinutes
         self.isRest = isRest
         self.colorHex = colorHex
+        self.endAnchor = endAnchor
     }
 
     var durationMinutes: Int {
@@ -54,12 +57,14 @@ struct Crew: Codable, Identifiable, Hashable {
     var name: String
     var colorHex: String
     var offset: Int     // 简单模式下相对基准序列错开的天数
+    var leaderName: String?
 
-    init(id: UUID = UUID(), name: String, colorHex: String, offset: Int = 0) {
+    init(id: UUID = UUID(), name: String, colorHex: String, offset: Int = 0, leaderName: String? = nil) {
         self.id = id
         self.name = name
         self.colorHex = colorHex
         self.offset = offset
+        self.leaderName = leaderName
     }
 }
 
@@ -76,6 +81,7 @@ struct Schedule: Codable {
     var useSimple: Bool = false       // true = 一个基准序列 + 各班组相位
     var baseSlots: [UUID] = []
     var timeOverrides: [String: [Int]] = [:]   // 单日单班组的上下班时间 [start, end]
+    var widgetCrewIDs: [UUID]? = nil           // 小组件要显示的班组；空 = 只显示我的班组
 
     // 预留，方便以后扩展
     var note: String = ""
@@ -145,10 +151,14 @@ enum Engine {
     }
 
     static func timeText(date: Date, crew: Crew?, in s: Schedule) -> String? {
-        guard let t = times(date: date, crew: crew, in: s) else { return nil }
+        guard let t = times(date: date, crew: crew, in: s),
+              let type = crew.flatMap({ shift(date: date, crew: $0, in: s) }) else { return nil }
         let sh = String(format: "%02d:%02d", t.start / 60, t.start % 60)
         let eh = String(format: "%02d:%02d", t.end / 60, t.end % 60)
-        return t.end <= t.start ? "\(sh) – 次日 \(eh)" : "\(sh) – \(eh)"
+        if t.end <= t.start {
+            return isEndAnchored(type) ? "\(sh) – \(eh)" : "\(sh) – 次日 \(eh)"
+        }
+        return "\(sh) – \(eh)"
     }
 
     static func hoursText(date: Date, crew: Crew?, in s: Schedule) -> String? {
@@ -157,13 +167,25 @@ enum Engine {
         return h == Double(Int(h)) ? "\(Int(h)) 小时" : String(format: "%.1f 小时", h)
     }
 
+    /// 跨天班是否按“结束日”记（夜班：4日夜班 = 3日20:00 → 4日08:00）
+    static func isEndAnchored(_ t: ShiftType) -> Bool {
+        if let v = t.endAnchor { return v }
+        return t.overnight && t.durationMinutes <= 12 * 60
+    }
+
     /// 某天某班组的实际时间区间
     static func interval(date: Date, crew: Crew, in s: Schedule) -> (start: Date, end: Date, type: ShiftType)? {
         guard let t = shift(date: date, crew: crew, in: s), !t.isRest,
               let tm = times(date: date, crew: crew, in: s) else { return nil }
         let base = cal.startOfDay(for: date)
+        let duration = TimeInterval(spanMinutes(tm.start, tm.end) * 60)
+
+        if isEndAnchored(t) && tm.end <= tm.start {
+            let end = base.addingTimeInterval(TimeInterval(tm.end * 60))
+            return (end.addingTimeInterval(-duration), end, t)
+        }
         let start = base.addingTimeInterval(TimeInterval(tm.start * 60))
-        return (start, start.addingTimeInterval(TimeInterval(spanMinutes(tm.start, tm.end) * 60)), t)
+        return (start, start.addingTimeInterval(duration), t)
     }
 
     /// 交接：上一班是谁（我接谁的班）、下一班是谁（谁接我的班）
@@ -281,7 +303,7 @@ extension Schedule {
                         anchorDate: anchor,
                         slots: slots,
                         overrides: [:],
-                        myCrewID: c1.id,
+                        myCrewID: c4.id,
                         useSimple: false,
                         baseSlots: rows[0].map { t($0) })
     }
@@ -289,6 +311,15 @@ extension Schedule {
     var myCrew: Crew? {
         if let id = myCrewID, let c = crews.first(where: { $0.id == id }) { return c }
         return crews.first
+    }
+
+    /// 小组件要显示的班组
+    var widgetCrews: [Crew] {
+        if let ids = widgetCrewIDs, !ids.isEmpty {
+            let picked = crews.filter { ids.contains($0.id) }
+            if !picked.isEmpty { return picked }
+        }
+        return myCrew.map { [$0] } ?? []
     }
 
     /// 用「基准序列 + 相位」重新生成所有班组的序列

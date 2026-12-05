@@ -73,12 +73,19 @@ struct HomeView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if let c = crew {
-                    Text(c.name)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(hex: c.colorHex))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color(hex: c.colorHex).opacity(0.13), in: Capsule())
+                    HStack(spacing: 5) {
+                        Text(c.name)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(hex: c.colorHex))
+                        if let leader = c.leaderName, !leader.isEmpty {
+                            Text("班长 " + leader)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: c.colorHex).opacity(0.13), in: Capsule())
                 }
             }
 
@@ -175,53 +182,94 @@ struct HomeView: View {
     private var handoverCard: some View {
         let ho = crew.map { Engine.handoverDetail(date: today, crew: $0, in: schedule) }
 
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("班组交接")
-                .font(.system(size: 15, weight: .semibold))
-
-            handoverRow(title: "我们接谁的班",
-                        crew: ho?.prev?.crew,
-                        type: ho?.prev?.type,
-                        hint: ho?.prev.map { "\(Fmt.weekday.string(from: $0.date)) · \($0.type.timeText)" })
-
-            Divider().opacity(0.35)
-
-            handoverRow(title: "谁来接我们的班",
-                        crew: ho?.next?.crew,
-                        type: ho?.next?.type,
-                        hint: ho?.next.map { "\(Fmt.weekday.string(from: $0.date)) · \($0.type.timeText)" })
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("班组交接").font(.system(size: 16, weight: .semibold))
+                Spacer()
+                if let c = crew {
+                    Text(c.name).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                }
+            }
 
             if isRestToday {
                 Text("今天休息，没有交接班")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
+            } else {
+                handoverBlock(label: "上一班 · 我们接他们的班",
+                              icon: "arrow.down.left",
+                              crew: ho?.prev?.crew,
+                              type: ho?.prev?.type,
+                              when: ho?.prev?.date)
+
+                handoverBlock(label: "下一班 · 他们接我们的班",
+                              icon: "arrow.up.right",
+                              crew: ho?.next?.crew,
+                              type: ho?.next?.type,
+                              when: ho?.next?.date)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard()
     }
 
-    private func handoverRow(title: String, crew: Crew?, type: ShiftType?, hint: String?) -> some View {
-        HStack(spacing: 12) {
+    private func handoverBlock(label: String, icon: String, crew: Crew?, type: ShiftType?, when date: Date?) -> some View {
+        let color = crew.map { Color(hex: $0.colorHex) } ?? Color.gray
+
+        return HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(color.opacity(0.16))
+                    .frame(width: 44, height: 44)
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(color)
+            }
+
             VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 12))
+                Text(label)
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+
                 if let c = crew, let t = type {
-                    HStack(spacing: 8) {
-                        Circle().fill(Color(hex: c.colorHex)).frame(width: 9, height: 9)
-                        Text(c.name).font(.system(size: 16, weight: .semibold))
-                        ShiftChip(type: t, size: 12)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(c.name)
+                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .foregroundStyle(color)
+                        Text(t.name)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(color)
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(color.opacity(0.13), in: Capsule())
+                        if let leader = c.leaderName, !leader.isEmpty {
+                            Text("班长 " + leader)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                    if let h = hint {
-                        Text(h).font(.system(size: 11)).foregroundStyle(.tertiary)
-                    }
+                    Text(handoverDetailText(t, crew: c, on: date))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
                 } else {
-                    Text("—").font(.system(size: 16, weight: .semibold)).foregroundStyle(.secondary)
+                    Text("—").font(.system(size: 18, weight: .bold)).foregroundStyle(.secondary)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(color.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(color.opacity(0.18), lineWidth: 1)
+        }
+    }
+
+    private func handoverDetailText(_ t: ShiftType, crew c: Crew, on date: Date?) -> String {
+        guard let d = date else { return t.timeText }
+        let time = Engine.timeText(date: d, crew: c, in: schedule) ?? t.timeText
+        return Fmt.monthDay.string(from: d) + " · " + time
     }
 
     // MARK: 未来 7 天

@@ -12,7 +12,7 @@ struct ShiftProvider: TimelineProvider {
     func placeholder(in context: Context) -> ShiftEntry {
         let s = Schedule.makeDefault()
         return ShiftEntry(date: Date(), schedule: s, crew: s.myCrew,
-                           today: Engine.cal.startOfDay(for: Date()))
+                          today: Engine.cal.startOfDay(for: Date()))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ShiftEntry) -> Void) {
@@ -21,7 +21,6 @@ struct ShiftProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ShiftEntry>) -> Void) {
         let entry = makeEntry()
-        // 4 小时后或次日 0 点刷新
         let fourHours = Date().addingTimeInterval(4 * 3600)
         let tomorrow = Engine.cal.startOfDay(for: Date()).addingTimeInterval(24 * 3600 + 60)
         let next = min(fourHours, tomorrow)
@@ -47,7 +46,7 @@ struct ShiftCalWidget: Widget {
                 }
         }
         .configurationDisplayName("我的倒班")
-        .description("在桌面或锁屏直接看到今天上什么班、几点上下班，以及交接班组。")
+        .description("桌面显示所选班组的今日班次，锁屏显示我的班和交接。")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -57,10 +56,13 @@ struct WidgetView: View {
     let entry: ShiftEntry
 
     private var today: Date { entry.today }
+
     private var myType: ShiftType? {
         guard let c = entry.crew else { return nil }
         return Engine.shift(date: today, crew: c, in: entry.schedule)
     }
+
+    private var selectedCrews: [Crew] { entry.schedule.widgetCrews }
 
     var body: some View {
         switch family {
@@ -80,12 +82,17 @@ struct WidgetView: View {
         return "\(t.short) \(Engine.timeText(date: today, crew: entry.crew, in: entry.schedule) ?? "")"
     }
 
+    // MARK: 锁屏
+
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Circle().fill(Color(hex: entry.crew?.colorHex ?? "999999")).frame(width: 7, height: 7)
                 Text(entry.crew?.name ?? "未设置")
                     .font(.system(size: 12, weight: .semibold))
+                if let l = entry.crew?.leaderName, !l.isEmpty {
+                    Text("班长 " + l).font(.system(size: 10)).foregroundStyle(.secondary)
+                }
                 Spacer()
             }
             Text(myType?.name ?? "休息")
@@ -99,62 +106,62 @@ struct WidgetView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: 小号
+
     private var small: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                Circle().fill(Color(hex: entry.crew?.colorHex ?? "999999")).frame(width: 6, height: 6)
-                Text(entry.crew?.name ?? "未设置").font(.system(size: 11, weight: .semibold))
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("今日")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
                 Spacer()
+                Text(FmtLike.monthDay(today))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+
+            ForEach(Array(selectedCrews.prefix(3).enumerated()), id: \.element.id) { _, c in
+                crewRow(c, compact: true)
+            }
+
+            if selectedCrews.count > 3 {
+                Text("还有 \(selectedCrews.count - 3) 个班组，用中号组件看全部")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Text(myType?.name ?? "休息")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
-                .foregroundStyle(Color(hex: myType?.colorHex ?? "8E8E93"))
-            if myType?.isRest == false {
-                Text(Engine.timeText(date: today, crew: entry.crew, in: entry.schedule) ?? "")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-            } else {
-                Text(FmtLike.monthDay(today)).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            if let next = nextRow() {
-                HStack(spacing: 4) {
-                    Text("明天").font(.system(size: 10)).foregroundStyle(.secondary)
-                    Text(next.0).font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color(hex: next.1))
-                }
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: 中号
+
     private var medium: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Circle().fill(Color(hex: entry.crew?.colorHex ?? "999999")).frame(width: 7, height: 7)
-                Text(entry.crew?.name ?? "未设置").font(.system(size: 12, weight: .semibold))
+                Text("今日各班")
+                    .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Text(FmtLike.monthDay(today) + " " + FmtLike.weekday(today))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(myType?.name ?? "休息")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color(hex: myType?.colorHex ?? "8E8E93"))
-                if myType?.isRest == false {
-                    Text(Engine.timeText(date: today, crew: entry.crew, in: entry.schedule) ?? "")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+
+            VStack(spacing: 5) {
+                ForEach(Array(selectedCrews.prefix(4).enumerated()), id: \.element.id) { _, c in
+                    crewRow(c, compact: false)
                 }
-                Spacer()
             }
-            Divider()
-            ForEach(Array(upcoming().enumerated()), id: \.offset) { idx, row in
-                HStack(spacing: 6) {
-                    Text(idx == 0 ? "明天" : FmtLike.weekday(row.0))
-                        .font(.system(size: 10)).foregroundStyle(.secondary).frame(width: 26, alignment: .leading)
-                    Text(row.1).font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color(hex: row.2))
-                    Text(row.3).font(.system(size: 10)).foregroundStyle(.secondary)
+
+            Spacer(minLength: 0)
+
+            let ho = entry.crew.map { Engine.handoverDetail(date: today, crew: $0, in: entry.schedule) }
+            if let p = ho?.prev, let n = ho?.next {
+                HStack(spacing: 4) {
+                    Text("我的交接").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("接 \(p.crew.name)").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color(hex: p.crew.colorHex))
+                    Text("· 交给 \(n.crew.name)").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color(hex: n.crew.colorHex))
                     Spacer()
                 }
             }
@@ -162,25 +169,35 @@ struct WidgetView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func nextRow() -> (String, String)? {
-        guard let c = entry.crew else { return nil }
-        for i in 1...5 {
-            guard let d = Engine.cal.date(byAdding: .day, value: i, to: today),
-                  let t = Engine.shift(date: d, crew: c, in: entry.schedule) else { continue }
-            return (t.isRest ? "休" : t.short, t.colorHex)
-        }
-        return nil
-    }
+    private func crewRow(_ c: Crew, compact: Bool) -> some View {
+        let t = Engine.shift(date: today, crew: c, in: entry.schedule)
+        let color = t.map { Color(hex: $0.colorHex) } ?? Color.gray
+        let time = Engine.timeText(date: today, crew: c, in: entry.schedule) ?? ""
 
-    private func upcoming() -> [(Date, String, String, String)] {
-        guard let c = entry.crew else { return [] }
-        var out: [(Date, String, String, String)] = []
-        for i in 1...3 {
-            guard let d = Engine.cal.date(byAdding: .day, value: i, to: today),
-                  let t = Engine.shift(date: d, crew: c, in: entry.schedule) else { continue }
-            out.append((d, t.isRest ? "休息" : t.name, t.colorHex, t.isRest ? "" : t.timeText))
+        return HStack(spacing: 6) {
+            Circle().fill(Color(hex: c.colorHex)).frame(width: 6, height: 6)
+            Text(c.name)
+                .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                .frame(width: compact ? 34 : 46, alignment: .leading)
+
+            Text(t?.short ?? "休")
+                .font(.system(size: compact ? 10 : 11, weight: .bold))
+                .foregroundStyle(color)
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(color.opacity(0.14), in: Capsule())
+
+            Text(t?.isRest == true ? "休息" : time)
+                .font(.system(size: compact ? 9 : 10))
+                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 0)
+
+            if !compact, let l = c.leaderName, !l.isEmpty {
+                Text(l)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
         }
-        return out
     }
 }
 
